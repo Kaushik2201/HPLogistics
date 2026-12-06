@@ -4,9 +4,8 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 const transportOptions = [
-  { label: "Vessels", href: "/vessels" },
-  { label: "Tank Trucks", href: "/tank-trucks" },
-  { label: "Railways", href: "/railways" },
+  { label: "Adhbhut", href: "/vessels/adhbhut" },
+  { label: "Hari Prakash", href: "/vessels/hari-prakash" },
 ];
 
 export default function Home() {
@@ -25,7 +24,7 @@ export default function Home() {
       }}
     >
       <Image
-        src="/Images/Banner.png"
+        src="/Images/Vessel Banner.png"
         alt=""
         aria-hidden="true"
         fill
@@ -40,7 +39,7 @@ export default function Home() {
       />
 
       <Image
-        src="/Images/Banner.png"
+        src="/Images/Vessel Banner.png"
         alt="HPCL Logistics banner showing vessels, tank trucks, and railways"
         fill
         priority
