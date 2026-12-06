@@ -255,6 +255,7 @@ export default function NoonReportsPage() {
         heating: "Yes" | "No";
         vlsfoCp: number;
         extraVlsfo: number | null;
+        vlsfoCritical: boolean;
       }[];
       const savedByDate = new Map(savedReports.map((report) => [report.date, report]));
 

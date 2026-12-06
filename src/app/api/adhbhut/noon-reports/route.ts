@@ -10,6 +10,7 @@ export const runtime = "nodejs";
 const REPORTS = "adhbhut-noon-reports";
 const CHARTER_PARTY = "adhbhut/charter-party-data";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const CRITICAL_RESERVE_DAYS = 10;
 
 type RawReport = {
   date: string;
@@ -120,6 +121,16 @@ function validMonthYear(month: number, year: number): boolean {
   );
 }
 
+function isCriticalRob(rob: unknown, dailyCp: unknown): boolean {
+  return (
+    typeof rob === "number" &&
+    Number.isFinite(rob) &&
+    typeof dailyCp === "number" &&
+    Number.isFinite(dailyCp) &&
+    rob < dailyCp * CRITICAL_RESERVE_DAYS
+  );
+}
+
 export async function GET(request: Request) {
   if (!(await getSessionUsername())) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -165,7 +176,18 @@ export async function GET(request: Request) {
     );
 
     return NextResponse.json({
-      reports: snapshot.docs.map((document) => document.data()),
+      reports: snapshot.docs.map((document) => {
+        const data = document.data();
+        return {
+          ...data,
+          vlsfoCritical: isCriticalRob(data.vlsfoRob, data.vlsfoCp),
+          hfhsdCritical: isCriticalRob(data.hfhsdRob, data.hfhsdCp),
+          freshWaterCritical: isCriticalRob(
+            data.freshWaterRob,
+            data.freshWaterCp,
+          ),
+        };
+      }),
       lastChangedBy: latestChangedDoc?.get("lastChangedBy") ?? null,
     });
   } catch (error) {
@@ -213,9 +235,13 @@ export async function POST(request: Request) {
 
     for (const row of rows) {
       const date = parseReportDate(cell(row, 0));
-      if (date) {
-        latestByDate.set(date, parseDataRow(row, date));
+
+      if (!date) {
+        continue;
       }
+
+      const parsedReport = parseDataRow(row, date);
+      latestByDate.set(date, parsedReport);
     }
 
     if (latestByDate.size === 0) {
@@ -325,24 +351,49 @@ export async function POST(request: Request) {
         report.lastFreshWaterReceived.quantity,
       );
 
-      batch.set(
-        reportCollection.doc(report.date),
-        {
-          ...report,
-          month: Number(report.date.slice(5, 7)),
-          year: Number(report.date.slice(0, 4)),
-          heating: existing?.heating === "Yes" ? "Yes" : "No",
-          vlsfoActual,
-          vlsfoCp: rowVlsfoCp,
-          extraVlsfo:
-            vlsfoActual === null
-              ? null
-              : roundToThree(Math.max(0, vlsfoActual - rowVlsfoCp)),
-          lastChangedBy: username,
-          lastChangedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
+      const rowHfhsdCp = hfhsdCp;
+      const rowFreshWaterCp = 10;
+
+      const extraHfhsd =
+        hfhsdActual === null
+          ? null
+          : roundToThree(Math.max(0, hfhsdActual - rowHfhsdCp));
+
+      const extraFreshWater =
+        freshWaterActual === null
+          ? null
+          : roundToThree(Math.max(0, freshWaterActual - rowFreshWaterCp));
+
+      const documentData = {
+        ...report,
+        month: Number(report.date.slice(5, 7)),
+        year: Number(report.date.slice(0, 4)),
+        heating,
+        vlsfoActual,
+        vlsfoCp: rowVlsfoCp,
+        extraVlsfo:
+          vlsfoActual === null
+            ? null
+            : roundToThree(Math.max(0, vlsfoActual - rowVlsfoCp)),
+        vlsfoCritical: isCriticalRob(report.vlsfoRob, rowVlsfoCp),
+        hfhsdActual,
+        hfhsdCp: rowHfhsdCp,
+        extraHfhsd,
+        hfhsdCritical: isCriticalRob(report.hfhsdRob, rowHfhsdCp),
+        freshWaterActual,
+        freshWaterCp: rowFreshWaterCp,
+        extraFreshWater,
+        freshWaterCritical: isCriticalRob(
+          report.freshWaterRob,
+          rowFreshWaterCp,
+        ),
+        lastChangedBy: username,
+        lastChangedAt: FieldValue.serverTimestamp(),
+        uploadedBy: username,
+        uploadedAt: FieldValue.serverTimestamp(),
+      };
+
+      batch.set(reportCollection.doc(report.date), documentData, { merge: true });
     }
 
     await batch.commit();
@@ -448,6 +499,7 @@ export async function PATCH(request: Request) {
       heating: "Yes" | "No";
       vlsfoCp: number;
       extraVlsfo: number | null;
+      vlsfoCritical: boolean;
     }[] = [];
 
     for (const snapshot of snapshots) {
@@ -468,11 +520,13 @@ export async function PATCH(request: Request) {
         vlsfoActual === null
           ? null
           : roundToThree(Math.max(0, vlsfoActual - vlsfoCp));
+      const vlsfoCritical = isCriticalRob(current.vlsfoRob, vlsfoCp);
 
       batch.update(snapshot.ref, {
         heating: requested.heating,
         vlsfoCp,
         extraVlsfo,
+        vlsfoCritical,
         lastChangedBy: username,
         lastChangedAt: FieldValue.serverTimestamp(),
       });
@@ -482,6 +536,7 @@ export async function PATCH(request: Request) {
         heating: requested.heating,
         vlsfoCp,
         extraVlsfo,
+        vlsfoCritical,
       });
     }
 
@@ -534,3 +589,4 @@ function numericAmount(value: unknown): number | null {
   const amount = Number(match[1]);
   return Number.isFinite(amount) ? amount : null;
 }
+
