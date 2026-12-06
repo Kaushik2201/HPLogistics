@@ -24,3 +24,74 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.transport-nav {
+  position: absolute;
+  z-index: 10;
+  inset-inline: 4%;
+  bottom: clamp(24px, 4vh, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.transport-button {
+  box-sizing: border-box;
+  width: clamp(160px, 17vw, 230px);
+  min-height: 72px;
+  padding: 0 16px;
+  border: 2px solid #d6bd72;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #285b87, #173653);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 6px 0 #10283e,
+    0 10px 18px rgb(13 39 64 / 35%),
+    inset 0 2px 0 rgb(255 255 255 / 25%);
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (hover: hover) {
+  .transport-button:hover {
+    transform: translateY(-4px);
+    background: linear-gradient(180deg, #3474a8, #1d4268);
+    box-shadow:
+      0 0 14px rgb(125 211 252 / 90%),
+      0 0 30px rgb(56 189 248 / 65%),
+      0 8px 18px rgb(13 39 64 / 40%);
+  }
+}
+
+.transport-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  box-shadow: 0 0 14px rgb(125 211 252 / 90%), 0 0 30px rgb(56 189 248 / 65%);
+}
+
+.transport-button:active {
+  transform: translateY(3px);
+}
+
+@media (max-width: 640px) {
+  .transport-nav {
+    inset-inline: 0;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    justify-content: center;
+    gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .transport-button {
+    width: min(132px, calc((100vw - 36px) / 3));
+    min-height: 62px;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}

@@ -1,13 +1,65 @@
+"use client";
+
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+
+const transportOptions = [
+  { label: "Vessels", href: "/vessels" },
+  { label: "Tank Trucks", href: "/tank-trucks" },
+  { label: "Railways", href: "/railways" },
+];
 
 export default function Home() {
+  const router = useRouter();
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            Hello, welcome to HPCL Logistics!
-          </h1>
-      </main>
-    </div>
+    <main
+      style={{
+        position: "relative",
+        isolation: "isolate",
+        width: "100%",
+        height: "100svh",
+        minHeight: "480px",
+        overflow: "hidden",
+        background: "#183653",
+      }}
+    >
+      <Image
+        src="/Images/Banner.png"
+        alt=""
+        aria-hidden="true"
+        fill
+        priority
+        sizes="100vw"
+        style={{
+          zIndex: 0,
+          objectFit: "cover",
+          filter: "blur(18px) brightness(.72)",
+          transform: "scale(1.05)",
+        }}
+      />
+
+      <Image
+        src="/Images/Banner.png"
+        alt="HPCL Logistics banner showing vessels, tank trucks, and railways"
+        fill
+        priority
+        sizes="100vw"
+        style={{ zIndex: 1, objectFit: "contain", objectPosition: "center" }}
+      />
+
+      <nav className="transport-nav" aria-label="Transport modes">
+        {transportOptions.map((option) => (
+          <button
+            key={option.href}
+            type="button"
+            onClick={() => router.push(option.href)}
+            className="transport-button"
+          >
+            {option.label}
+          </button>
+        ))}
+      </nav>
+    </main>
   );
 }
