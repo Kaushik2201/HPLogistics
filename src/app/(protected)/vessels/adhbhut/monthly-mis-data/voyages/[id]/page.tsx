@@ -14,7 +14,11 @@ type PortStop = {
   arrivalBunker: { vlsfo: number; hfhsd: number; freshWater: number };
   berthingDate: string;
   berthingTime: string;
-  products: { productName: string; quantity: number }[];
+  products: {
+    productId: string;
+    productName: string;
+    quantity: number;
+  }[];
   hoseDisconnectionDate: string;
   hoseDisconnectionTime: string;
   sailingDate: string;
@@ -70,6 +74,15 @@ function isStop(value: unknown): value is PortStop {
     typeof value.berthingDate === "string" &&
     typeof value.berthingTime === "string" &&
     Array.isArray(value.products) &&
+    value.products.every(
+      (product) =>
+        isRecord(product) &&
+        typeof product.productId === "string" &&
+        typeof product.productName === "string" &&
+        typeof product.quantity === "number" &&
+        Number.isFinite(product.quantity) &&
+        product.quantity > 0,
+    ) &&
     typeof value.hoseDisconnectionDate === "string" &&
     typeof value.hoseDisconnectionTime === "string" &&
     typeof value.sailingDate === "string" &&
@@ -84,7 +97,13 @@ function isStop(value: unknown): value is PortStop {
 }
 
 function formatDateTime(date: string, time: string) {
-  return `${date || "—"}${time ? ` ${time}` : ""}`;
+  const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? `${date.slice(8, 10)}-${date.slice(5, 7)}-${date.slice(0, 4)}`
+    : date || "—";
+
+  const formattedTime = time ? time.slice(0, 5) : "";
+
+  return `${formattedDate}${formattedTime ? ` ${formattedTime}` : ""}`;
 }
 
 export default function VoyagePage() {
@@ -96,6 +115,7 @@ export default function VoyagePage() {
   const [selectedStop, setSelectedStop] = useState<PortStop | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showProductTracking, setShowProductTracking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,6 +218,53 @@ export default function VoyagePage() {
     [stops],
   );
 
+  const productTracking = useMemo(() => {
+    const balances = new Map<
+      string,
+      { productId: string; productName: string; quantity: number }
+    >();
+
+    return stops.map((stop) => {
+      const movements = new Map<
+        string,
+        { productId: string; productName: string; change: number }
+      >();
+
+      for (const product of stop.products) {
+        const change =
+          stop.activity === "Loading" ? product.quantity : -product.quantity;
+        const previous = movements.get(product.productId);
+
+        movements.set(product.productId, {
+          productId: product.productId,
+          productName: product.productName,
+          change: (previous?.change ?? 0) + change,
+        });
+      }
+
+      for (const movement of movements.values()) {
+        const previous = balances.get(movement.productId);
+
+        const quantity = Math.max(
+          0,
+          Number(((previous?.quantity ?? 0) + movement.change).toFixed(3)),
+        );
+
+        balances.set(movement.productId, {
+          productId: movement.productId,
+          productName: movement.productName,
+          quantity,
+        });
+      }
+
+      return {
+        stop,
+        movements: [...movements.values()],
+        onBoard: [...balances.values()],
+      };
+    });
+  }, [stops]);
+
   return (
     <main className="min-h-svh bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white px-4 py-6 sm:px-8">
@@ -218,9 +285,20 @@ export default function VoyagePage() {
               </h1>
             </div>
             {voyage && (
-              <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold">
-                {voyage.status}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={showProductTracking}
+                  aria-controls="product-tracking"
+                  onClick={() => setShowProductTracking((visible) => !visible)}
+                  className="min-h-10 bg-sky-800 px-4 font-semibold text-white hover:bg-sky-700"
+                >
+                  {showProductTracking ? "Hide product tracking" : "Track product"}
+                </button>
+                <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold">
+                  {voyage.status}
+                </span>
+              </div>
             )}
           </div>
         </div>
@@ -324,6 +402,14 @@ export default function VoyagePage() {
                   <Detail label="Sailing VLSFO" value={`${selectedStop.departureBunker.vlsfo} MT`} />
                   <Detail label="Sailing HFHSD" value={`${selectedStop.departureBunker.hfhsd} MT`} />
                   <Detail label="Next port" value={selectedStop.nextPort} />
+                  <Detail
+                    label="VMS Entry Status"
+                    value={selectedStop.vmsEntryDone === "Yes" ? "Completed" : "Pending"}
+                  />
+                  <Detail
+                    label="SAP Entry Status"
+                    value={selectedStop.sapEntryDone === "Yes" ? "Completed" : "Pending"}
+                  />
                 </dl>
 
                 <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -333,7 +419,7 @@ export default function VoyagePage() {
                       {selectedStop.products.map((product, index) => (
                         <li key={`${product.productName}-${index}`} className="flex justify-between border-b py-2">
                           <span>{product.productName}</span>
-                          <span className="font-semibold">{product.quantity} MT</span>
+                          <span className="font-semibold">{product.quantity.toFixed(3)} MT</span>
                         </li>
                       ))}
                     </ul>
@@ -352,6 +438,72 @@ export default function VoyagePage() {
                     )}
                   </div>
                 </div>
+              </section>
+            )}
+
+            {showProductTracking && !loading && (
+              <section
+                id="product-tracking"
+                className="border border-slate-200 bg-white p-5 sm:p-6"
+              >
+                <h2 className="text-xl font-bold">Product movement and onboard balance</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Loading adds to the onboard quantity; discharging subtracts from it.
+                </p>
+
+                {productTracking.length === 0 ? (
+                  <p className="mt-4 text-slate-600">
+                    No port movements are recorded for this voyage.
+                  </p>
+                ) : (
+                  <ol className="mt-4 grid gap-4">
+                    {productTracking.map(({ stop, movements, onBoard }, index) => (
+                      <li key={stop.key} className="border border-slate-200 p-4">
+                        <h3 className="font-bold">
+                          Stop {index + 1} · {stop.activity} · {stop.port}
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-600">
+                          {formatDateTime(stop.arrivalDate, stop.arrivalTime)}
+                        </p>
+
+                        <div className="mt-4 grid gap-4 md:grid-cols-2">
+                          <div>
+                            <h4 className="font-semibold">Movement at this port</h4>
+                            <ul className="mt-2 grid gap-2">
+                              {movements.map((movement) => (
+                                <li
+                                  key={movement.productId}
+                                  className="flex justify-between border-b border-slate-100 py-2"
+                                >
+                                  <span>{movement.productName}</span>
+                                  <span className="font-semibold">
+                                    {movement.change > 0 ? "+" : ""}
+                                    {movement.change} MT
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div>
+                            <h4 className="font-semibold">On board after this port</h4>
+                            <ul className="mt-2 grid gap-2">
+                              {onBoard.map((product) => (
+                                <li
+                                  key={product.productId}
+                                  className="flex justify-between border-b border-slate-100 py-2"
+                                >
+                                  <span>{product.productName}</span>
+                                  <span className="font-semibold">{product.quantity} MT</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </section>
             )}
           </>

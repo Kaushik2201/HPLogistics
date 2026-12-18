@@ -69,6 +69,8 @@ const portDetailSchema = z.object({
   offHire: conditionalDetailSchema,
   vmsEntryDone: yesNoSchema,
   sapEntryDone: yesNoSchema,
+  vmsRemarks: z.string().max(2000).default(""),
+  sapRemarks: z.string().max(2000).default(""),
 });
 
 const bodySchema = z.object({

@@ -26,7 +26,9 @@ type NavigationAction =
   | Section
   | "add-product"
   | "view-product"
-  | "edit-voyage-data";
+  | "edit-voyage-data"
+  | "add-port-data";
+  
 
 const sectionTitles: Record<Exclude<Section, "home" | "products">, string> = {
   "upload-acm": "Upload ACM Sheet",
@@ -176,6 +178,16 @@ function MonthlyMisNavigation({
             >
               Edit Voyage Data
             </button>
+                        <button
+              type="button"
+              onClick={(event) => {
+                closeDesktopMenus(event);
+                select("add-port-data");
+              }}
+              className="min-h-10 px-3 py-2 text-left text-sm hover:bg-slate-100"
+            >
+              Add Port Data
+            </button>
           </div>
         </details>
 
@@ -270,6 +282,12 @@ function MonthlyMisNavigation({
                   <ActionButton onClick={() => select("loading-data")}>
                     Loading/Discharging Data
                   </ActionButton>
+                  <ActionButton onClick={() => select("edit-voyage-data")}>
+                    Edit Voyage Data
+                  </ActionButton>
+                  <ActionButton onClick={() => select("add-port-data")}>
+                    Add Port Data
+                  </ActionButton>
                 </div>
               </details>
 
@@ -283,9 +301,6 @@ function MonthlyMisNavigation({
                   </ActionButton>
                   <ActionButton onClick={() => select("view-product")}>
                     View Product
-                  </ActionButton>
-                  <ActionButton onClick={() => select("edit-voyage-data")}>
-                    Edit Voyage Data
                   </ActionButton>
                 </div>
               </details>
@@ -466,6 +481,11 @@ export default function MonthlyMisDataPage() {
       router.push(
         "/vessels/adhbhut/monthly-mis-data/loading-discharging-data?mode=edit",
       );
+      return;
+    }
+
+    if (action === "add-port-data") {
+      router.push("/vessels/adhbhut/monthly-mis-data/add-port-data");
       return;
     }
 
@@ -922,11 +942,11 @@ export default function MonthlyMisDataPage() {
                         </p>
                         <p>
                           <span className="font-semibold">Voyage start:</span>{" "}
-                          {voyage.summary.startDate ?? "—"}
+                          {formatDateOnly(voyage.summary.startDate)}
                         </p>
                         <p>
                           <span className="font-semibold">Voyage end:</span>{" "}
-                          {voyage.summary.endDate ?? "—"}
+                          {formatDateOnly(voyage.summary.endDate)}
                         </p>
                       </div>
                     )}
@@ -1181,3 +1201,10 @@ type Voyage = {
     endDate: string | null;
   };
 };
+
+function formatDateOnly(date: string | null | undefined): string {
+  if (!date) return "—";
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : date;
+}

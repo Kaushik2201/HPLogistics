@@ -2,22 +2,12 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ADHBHUT_PORTS } from "@/lib/adhbhut-ports";
 
-const PORTS = [
-  "Mundra",
-  "Mumbai",
-  "Mangalore",
-  "Kochi",
-  "Parisons",
-  "Ennore",
-  "Cassimode",
-  "SSPL",
-  "Vizag",
-  "Haldia",
-  "Paradeep",
-] as const;
+const PORTS = ADHBHUT_PORTS;
 
 type YesNo = "Yes" | "No";
+
 type ActivityType = "Loading" | "Discharging";
 
 type Voyage = {
@@ -68,6 +58,8 @@ type PortDetail = {
   offHire: ConditionalDetail;
   vmsEntryDone: YesNo;
   sapEntryDone: YesNo;
+  vmsRemarks: string;
+  sapRemarks: string;
 };
 
 type ActivityRow = {
@@ -108,6 +100,8 @@ function newPortDetail(): PortDetail {
     offHire: newConditionalDetail(),
     vmsEntryDone: "No",
     sapEntryDone: "No",
+    vmsRemarks: "",
+    sapRemarks: "",
   };
 }
 
@@ -154,16 +148,38 @@ function TextField({
   min?: string;
   step?: string;
 }) {
+  const inputType = type === "date" || type === "time" ? "text" : type;
+  const inputValue = type === "date" ? formatDateForInput(value) : value;
+
   return (
     <label className="grid gap-1 text-sm font-medium text-slate-700">
       {label}
       <input
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
+        type={inputType}
+        inputMode={type === "date" || type === "time" ? "text" : undefined}
+        value={inputValue}
+        onChange={(event) => {
+          const nextValue = event.target.value;
+          onChange(type === "date" ? parseDateFromInput(nextValue) : nextValue);
+        }}
         required={required}
-        min={min}
-        step={step}
+        min={type === "number" ? min : undefined}
+        step={type === "number" ? step : undefined}
+        maxLength={type === "date" ? 10 : type === "time" ? 5 : undefined}
+        pattern={
+          type === "date"
+            ? "\\d{2}-\\d{2}-\\d{4}"
+            : type === "time"
+              ? "(?:[01]\\d|2[0-3]):[0-5]\\d"
+              : undefined
+        }
+        placeholder={
+          type === "date"
+            ? "DD-MM-YYYY"
+            : type === "time"
+              ? "HH:mm"
+              : undefined
+        }
         className="min-h-10 w-full border border-slate-300 bg-white px-3 text-slate-900"
       />
     </label>
@@ -326,6 +342,8 @@ function hydrateActivities(value: unknown): ActivityRow[] {
             offHire: hydrateConditional(portValue.offHire),
             vmsEntryDone: portValue.vmsEntryDone === "Yes" ? "Yes" : "No",
             sapEntryDone: portValue.sapEntryDone === "Yes" ? "Yes" : "No",
+            vmsRemarks: inputText(portValue.vmsRemarks),
+            sapRemarks: inputText(portValue.sapRemarks),
           },
         ];
       },
@@ -587,6 +605,8 @@ export default function LoadingDischargingDataPage() {
           offHire: port.offHire,
           vmsEntryDone: port.vmsEntryDone,
           sapEntryDone: port.sapEntryDone,
+          vmsRemarks: port.vmsRemarks,
+          sapRemarks: port.sapRemarks,
         })),
       })),
     };
@@ -1215,4 +1235,27 @@ export default function LoadingDischargingDataPage() {
       </form>
     </main>
   );
+}
+
+function formatDateForInput(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value;
+}
+
+function parseDateFromInput(value: string): string {
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  if (!match) return value;
+
+  const [, day, month, year] = match;
+  const parsed = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+
+  if (
+    parsed.getUTCFullYear() !== Number(year) ||
+    parsed.getUTCMonth() !== Number(month) - 1 ||
+    parsed.getUTCDate() !== Number(day)
+  ) {
+    return value;
+  }
+
+  return `${year}-${month}-${day}`;
 }

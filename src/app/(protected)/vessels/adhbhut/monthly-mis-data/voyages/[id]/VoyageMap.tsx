@@ -7,8 +7,8 @@ import {
   CircleMarker,
   MapContainer,
   Polyline,
+  Popup,
   TileLayer,
-  Tooltip,
 } from "react-leaflet";
 
 type PortStop = {
@@ -74,7 +74,13 @@ function seaRoute(from: [number, number], to: [number, number]) {
 }
 
 function formatDateTime(date: string, time: string) {
-  return `${date || "—"}${time ? ` ${time}` : ""}`;
+  const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? `${date.slice(8, 10)}-${date.slice(5, 7)}-${date.slice(0, 4)}`
+    : date || "—";
+
+  const formattedTime = time ? time.slice(0, 5) : "";
+
+  return `${formattedDate}${formattedTime ? ` ${formattedTime}` : ""}`;
 }
 
 function Detail({
@@ -91,6 +97,17 @@ function Detail({
     </div>
   );
 }
+
+type LocatedStop = {
+  stop: PortStop;
+  point: [number, number];
+  sequence: number;
+};
+
+type LocationGroup = {
+  point: [number, number];
+  visits: LocatedStop[];
+};
 
 export default function VoyageMap({ stops }: { stops: PortStop[] }) {
   const [selectedStop, setSelectedStop] = useState<PortStop | null>(null);
@@ -112,10 +129,27 @@ export default function VoyageMap({ stops }: { stops: PortStop[] }) {
     };
   }, [selectedStop]);
 
-  const locatedStops = stops.flatMap((stop) => {
+  const locatedStops: LocatedStop[] = stops.flatMap((stop, index) => {
     const point = coordinates[stop.port];
-    return point ? [{ stop, point }] : [];
+    return point ? [{ stop, point, sequence: index + 1 }] : [];
   });
+
+  const locationGroups = new Map<string, LocationGroup>();
+
+  for (const visit of locatedStops) {
+  
+    const locationKey = `${visit.point[0]},${visit.point[1]}`;
+    const group = locationGroups.get(locationKey);
+
+    if (group) {
+      group.visits.push(visit);
+    } else {
+      locationGroups.set(locationKey, {
+        point: visit.point,
+        visits: [visit],
+      });
+    }
+  }
 
   return (
     <>
@@ -151,16 +185,22 @@ export default function VoyageMap({ stops }: { stops: PortStop[] }) {
           );
         })}
 
-        {locatedStops.map(({ stop, point }, index) => {
+        {[...locationGroups.entries()].map(([locationKey, group]) => {
+          const latestVisit = group.visits[group.visits.length - 1];
           const color =
-            stop.activity === "Loading" ? "#059669" : "#ea580c";
+            latestVisit.stop.activity === "Loading" ? "#059669" : "#ea580c";
 
           return (
             <CircleMarker
-              key={stop.key}
-              center={point}
+              key={locationKey}
+              center={group.point}
               radius={8}
-              eventHandlers={{ click: () => setSelectedStop(stop) }}
+              eventHandlers={{
+                click: () => setSelectedStop(latestVisit.stop),
+                mouseover: (event) => {
+                  event.target.openPopup();
+                },
+              }}
               pathOptions={{
                 color: "#fff",
                 weight: 2,
@@ -168,9 +208,28 @@ export default function VoyageMap({ stops }: { stops: PortStop[] }) {
                 fillOpacity: 1,
               }}
             >
-              <Tooltip>
-                {index + 1}. {stop.port} · {stop.activity}
-              </Tooltip>
+              <Popup minWidth={220} maxWidth={300}>
+                <div className="grid gap-1">
+                  <p className="px-2 py-1 text-xs font-semibold text-slate-600">
+                    Select an operation to view
+                  </p>
+
+                  {group.visits.map(({ stop, sequence }) => (
+                    <button
+                      key={stop.key}
+                      type="button"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setSelectedStop(stop);
+                      }}
+                      className="min-h-10 w-full rounded px-2 py-1 text-left hover:bg-slate-100"
+                    >
+                      {sequence}. {stop.port} · {stop.activity}
+                    </button>
+                  ))}
+                </div>
+              </Popup>
             </CircleMarker>
           );
         })}

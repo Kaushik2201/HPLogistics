@@ -1,8 +1,37 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { getSessionUsername } from "@/lib/session";
+import { Timestamp } from "firebase-admin/firestore";
 
 export const runtime = "nodejs";
+
+function timestampMillis(value: unknown): number {
+  return value instanceof Timestamp ? value.toMillis() : 0;
+}
+
+async function getCurrentEntry(
+  voyageRef: FirebaseFirestore.DocumentReference,
+) {
+  const entries = voyageRef.collection("loading-discharging-data");
+  const current = await entries.doc("current").get();
+
+  if (current.exists) return current;
+
+  const legacyEntries = await entries.get();
+  const candidates = legacyEntries.docs.filter((doc) => doc.id !== "current");
+
+  candidates.sort((a, b) => {
+    const aTime =
+      timestampMillis(a.get("lastChangedAt")) ||
+      timestampMillis(a.get("createdAt"));
+    const bTime =
+      timestampMillis(b.get("lastChangedAt")) ||
+      timestampMillis(b.get("createdAt"));
+    return bTime - aTime;
+  });
+
+  return candidates[0] ?? null;
+}
 
 export async function GET(request: Request) {
   if (!(await getSessionUsername())) {
@@ -29,11 +58,7 @@ export async function GET(request: Request) {
     }
 
     const data = voyageSnapshot.data() ?? {};
-    const entriesSnapshot = await voyageRef
-      .collection("loading-discharging-data")
-      .get();
-
-    const entry = entriesSnapshot.docs[0];
+    const entry = await getCurrentEntry(voyageRef);
 
     return NextResponse.json({
       voyage: {
@@ -43,8 +68,8 @@ export async function GET(request: Request) {
         lastChangedAt: data.lastChangedAt ?? null,
         lastChangedBy: data.lastChangedBy ?? null,
       },
-      entries: entry
-        ? [{ id: entry.id, ...entry.data() }]
+      entries: entry?.exists
+        ? [{ id: entry.id, ...(entry.data() ?? {}) }]
         : [],
     });
   } catch (error) {
